@@ -1,0 +1,7 @@
+_tmp/
+*.o
+*.a
+wa_auth.txt*
+wa_sesi.txt*
+wa_app.txt*
+tangkapan/

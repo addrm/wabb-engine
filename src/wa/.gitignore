@@ -1,0 +1,42 @@
+# Data pribadi dan rahasia - JANGAN PERNAH di-commit.
+
+# Ciphertext pesan sungguhan plus nomor telepon, id pesan, cap waktu.
+tangkapan/
+
+# Identitas perangkat. TIDAK TERGANTIKAN setelah pairing: membuatnya ulang
+# memakan satu dari ~4 slot perangkat tertaut.
+wa_auth.txt
+wa_auth.txt.bak
+wa_auth.txt.lama
+wa_auth.txt.tmp
+
+# Gudang sesi Signal. chainKey di dalamnya membuka pesan BERIKUTNYA di rantai
+# yang sama. Bisa dibangun ulang (tidak seperti wa_auth.txt), tapi tetap
+# rahasia.
+wa_sesi.txt
+wa_sesi.txt.tmp
+uji_gudang_sesi.txt
+
+# Biner hasil build
+*.o
+test_crypto
+test_binary
+test_noise
+test_wsframe
+test_pb
+test_curvesig
+test_clientpayload
+test_pair
+test_qr
+test_provision
+test_tangkap
+test_signal
+test_ratchet
+test_sender
+test_pesan
+*_arm
+wa_hello
+wa_login
+wa_pairing
+wa_kupas
+wa_buka

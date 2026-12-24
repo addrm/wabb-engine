@@ -1,0 +1,4 @@
+mbedTLS 2.28 LTS (https://github.com/Mbed-TLS/mbedtls), Apache License 2.0.
+Headers and the armv7 static library (libmbedtls_all.a = mbedtls + x509 + crypto)
+are the prebuilt BB10 build from the BBport project, used by WhatsBerry's
+src/tls.cpp for TLS 1.2 to https:// servers.
