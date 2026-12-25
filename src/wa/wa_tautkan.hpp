@@ -102,6 +102,8 @@ struct TautkanOpsi {
     std::string     appStatePath;
     PendengarPesan* pendengar;
     bool            verboseSesi;   /* cetak protokol sesi itu (log aplikasi) */
+    int             sinkronApp;    /* diteruskan ke SesiOpsi.sinkronApp; bawaan 0 */
+    bool            grupRingkas;   /* diteruskan ke SesiOpsi.grupRingkas; bawaan false = daftar grup lengkap sekaligus */
 
     TautkanOpsi();
 };

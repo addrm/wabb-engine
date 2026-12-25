@@ -90,6 +90,8 @@ public:
      * belum dikenal). Dipolling seperti ambil(); TIDAK BOLEH MEMBLOKIR.
      * Loop sesi membatasi pengambilan paling sering sekali per 60 detik. */
     virtual bool mintaInfoGrup();
+    /* Detail (anggota, deskripsi) SATU grup, untuk SesiOpsi.grupRingkas. Hasilnya lewat PendengarPesan::infoGrup. */
+    virtual bool ambilDetailGrup(std::string& grupJid);
 
     /* M4b: isi pesan KITA yang pernah terkirim, untuk dikirim ulang atas
      * <receipt type=retry>. false = tidak diingat (pesan sebelum sesi ini /
@@ -264,6 +266,12 @@ struct SesiOpsi {
     bool verbose;
     /* Penjaga: daftar ringkas lalu detail satu grup per putaran. */
     bool grupBertahap;
+    /* Daftar ringkas SAJA, diserahkan ke infoGrup (anggota kosong = belum diketahui, bukan grup tanpa anggota);
+     * detail hanya lewat ambilDetailGrup. Bawaan false. */
+    bool grupRingkas;
+    /* Sinkron app state (arsip, sematan, bisu, nama kontak): 0 = lima koleksi sekaligus (bawaan), 1 = satu koleksi per IQ
+     * (balasan lebih kecil), 2 = lewati selama sesi ini. Kunci app state tetap diterima dan disimpan di ketiganya. */
+    int  sinkronApp;
 
     /* Direktori untuk menyimpan stanza masuk. Kosong = mati.
      *

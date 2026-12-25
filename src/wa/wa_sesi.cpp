@@ -67,6 +67,7 @@ void PendengarPesan::fotoProfil(const std::string&, const std::string&, const st
 void PendengarPesan::aksiApp(const std::string&, const std::vector<AksiApp>&) {}
 void PendengarPesan::kehadiran(const KehadiranMasuk&) {}
 bool SumberKirim::mintaInfoGrup() { return false; }
+bool SumberKirim::ambilDetailGrup(std::string&) { return false; }
 bool SumberKirim::ambilTerkirim(const std::string&, std::string&, std::string&) { return false; }
 bool SumberKirim::ambilMedia(std::string&, Bytes&, InfoKirimMedia&) { return false; }
 bool SumberKirim::ambilFotoProfil(std::string&) { return false; }
@@ -83,7 +84,7 @@ void SumberKirim::hasilTulisApp(const std::string&, bool, const std::string&) {}
 
 SesiOpsi::SesiOpsi()
     : tls12(false), timeoutMs(20000), dengarDetik(20), unduhAppMs(30000),
-      prekeyCount(WA_INITIAL_PREKEY_COUNT), tanpaRouting(false), verbose(true), grupBertahap(false),
+      prekeyCount(WA_INITIAL_PREKEY_COUNT), tanpaRouting(false), verbose(true), grupBertahap(false), grupRingkas(false), sinkronApp(0),
       simpanDir(), simpanSemua(false), gudangPath(), cetakIsi(false),
       kirimKe(), kirimTeks(), sumberKirim(0), pendengar(0),
       tetapHidup(false), mintaKunci(false) {}
@@ -1740,6 +1741,7 @@ struct KonteksSesi : public Transport {
             layaniRelay();
             const unsigned tunggu=persiapan?BatasSiapPanggilan::tunggu(msPersiapan(),unsigned(mbedtls_timing_get_timer(&jamIq,0)),responsPanggilan):0;
             if (!ws.recvMessage(pesan, op, persiapan?int(tunggu):(relayAktif?20:2000),persiapan)) continue;
+            if (v && pesan.size() >= 32768) std::printf("      IQ: pesan %lu byte diterima\n", (unsigned long)pesan.size());
             noise.decodeFrames(pesan, lokal);
             const bool berhenti=persiapan && (!panggilanKeluar.aktif() || periksaPersiapan(unsigned(mbedtls_timing_get_timer(&jamIq,0)),responsPanggilan,tahap));
             if(berhenti)tutupRelay(batalCepatId==panggilanKeluar.id?"diakhiri pengguna":"persiapan berakhir");
@@ -2442,8 +2444,8 @@ SesiHasil jalankanSesiLogin(AuthState& auth, const ClientConfig& cfg,
                     Node bal;
                     std::vector<InfoGrup> gs;
                     std::string err;
-                    if (v) std::printf("      grup: mulai IQ daftar %s (b61)\n", opsi.grupBertahap ? "ringkas" : "lengkap");
-                    if (!ctx.iq(buildIqGrupDiikuti(tag.next(), !opsi.grupBertahap), bal)) {
+                    if (v) std::printf("      grup: mulai IQ daftar %s (b61)\n", (opsi.grupBertahap || opsi.grupRingkas) ? "ringkas" : "lengkap");
+                    if (!ctx.iq(buildIqGrupDiikuti(tag.next(), !(opsi.grupBertahap || opsi.grupRingkas)), bal)) {
                         if (v) std::printf("      grup: IQ daftar grup tidak dibalas\n");
                     } else if (!parseGrupDiikuti(bal, &gs, &err)) {
                         grupJeda=err.find("429")!=std::string::npos?300:120;
@@ -2458,7 +2460,7 @@ SesiHasil jalankanSesiLogin(AuthState& auth, const ClientConfig& cfg,
                         std::vector<std::string> ids;
                         for(size_t z=0;z<gs.size();++z)ids.push_back(gs[z].id);
                         if(snapshotDikenal)try{opsi.pendengar->grupDiikutiDiketahui(ids);}catch(...){}
-                        if (opsi.grupBertahap) {
+                        if (opsi.grupBertahap && !opsi.grupRingkas) {
                             if(snapshotDikenal)antreDetailGrup.clear();
                             for (size_t z = 0; z < gs.size(); ++z) antreDetailGrup.push_back(gs[z].id);
                             /* Jangan kirim metadata ringkas ke Store: daftar
@@ -2500,13 +2502,19 @@ SesiHasil jalankanSesiLogin(AuthState& auth, const ClientConfig& cfg,
             }
 
             /* M6b: sinkron app state (baca saja) */
-            if (h.ok && sudahKirimProvisi && opsi.pendengar && perluApp && std::time(0) - appTerakhir >= 10) {
+            if (h.ok && sudahKirimProvisi && opsi.pendengar && perluApp && opsi.sinkronApp != 2 && std::time(0) - appTerakhir >= 10) {
                 if (v) std::printf("      app state: mulai sinkron\n");
                 perluApp = false;
                 appTerakhir = std::time(0);
                 std::vector<std::string> sisa(NAMA_APP, NAMA_APP + 5);
                 std::vector<Bytes> hilangSemua;
-                for (int putaran = 0; putaran < 8 && !sisa.empty(); ++putaran) {
+                for (int putaran = 0; putaran < (opsi.sinkronApp == 1 ? 40 : 8) && !sisa.empty(); ++putaran) {
+                    std::vector<std::string> nanti;
+                    if (opsi.sinkronApp == 1) {
+                        nanti.assign(sisa.begin() + 1, sisa.end());
+                        sisa.resize(1);
+                        if (v) std::printf("      app state: minta %s\n", sisa[0].c_str());
+                    }
                     std::vector<KoleksiMinta> minta;
                     for (size_t z = 0; z < sisa.size(); ++z) {
                         KoleksiMinta km; km.nama = sisa[z]; km.versi = versiApp[sisa[z]]; minta.push_back(km);
@@ -2633,6 +2641,7 @@ SesiHasil jalankanSesiLogin(AuthState& auth, const ClientConfig& cfg,
                         if (c.adaLagi) lanjut.push_back(c.nama);
                     }
                     sisa = lanjut;
+                    sisa.insert(sisa.end(), nanti.begin(), nanti.end());
                 }
                 if (!opsi.appStatePath.empty()) simpanVersiApp(opsi.appStatePath + ".ver", versiApp);
                 /* kunci yang belum dimiliki -> minta ke ponsel (sekali per sesi) */
@@ -2823,6 +2832,10 @@ SesiHasil jalankanSesiLogin(AuthState& auth, const ClientConfig& cfg,
 
             /* b61: detail satu grup setelah giliran foto. Jangan menahan
              * pohon semua grup, metadata semua anggota dan QVariant sekaligus. */
+            if (opsi.grupRingkas && opsi.sumberKirim && antreDetailGrup.empty()) {
+                std::string dg;
+                if (opsi.sumberKirim->ambilDetailGrup(dg) && !dg.empty()) antreDetailGrup.push_back(dg);
+            }
             if (h.ok && sudahKirimProvisi && opsi.pendengar && !antreDetailGrup.empty()) {
                 const std::string jid = antreDetailGrup.front();
                 antreDetailGrup.erase(antreDetailGrup.begin());
@@ -2841,7 +2854,7 @@ SesiHasil jalankanSesiLogin(AuthState& auth, const ClientConfig& cfg,
                 } else {
                     { Node kosong; bal.swap(kosong); }
                     if (v) std::printf("      grup: detail diterima, %lu anggota\n", (unsigned long)satu[0].anggota.size());
-                    try { opsi.pendengar->infoGrup(satu); if (antreDetailGrup.empty()) tulisWaktuGrup(berkasWaktuGrup, (long)std::time(0)); }
+                    try { opsi.pendengar->infoGrup(satu); if (antreDetailGrup.empty() && !opsi.grupRingkas) tulisWaktuGrup(berkasWaktuGrup, (long)std::time(0)); }
                     catch (...) { if (v) std::printf("      pendengar infoGrup melempar\n"); }
                 }
             }

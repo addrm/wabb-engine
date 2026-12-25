@@ -36,6 +36,7 @@ struct ClientConfig {
     std::string countryCode;   /* ISO 3166-1 alpha-2    */
     std::string pushName;      /* nama tampil; boleh kosong */
     bool        syncFullHistory;
+    unsigned    hariRiwayat;   /* fullSyncDaysLimit; bawaan 30 (b431). Hanya berlaku saat menautkan */
 
     ClientConfig();            /* bawaan = DEFAULT_CONNECTION_CONFIG Baileys */
 };

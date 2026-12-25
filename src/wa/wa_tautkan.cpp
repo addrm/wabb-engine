@@ -23,7 +23,7 @@ bool PantauTautkan::dibatalkan() const { return false; }
 TautkanOpsi::TautkanOpsi()
     : tls12(false), timeoutMs(20000),
       prekeyCount(WA_INITIAL_PREKEY_COUNT), batasDetik(300),
-      authPath("wa_auth.txt"), pantau(0), pendengar(0), verboseSesi(false) {}
+      authPath("wa_auth.txt"), pantau(0), pendengar(0), verboseSesi(false), sinkronApp(0), grupRingkas(false) {}
 
 TautkanHasil::TautkanHasil()
     : ok(false), lengkap(false), prekeyTerunggah(false), keyIndex(0) {}
@@ -286,6 +286,8 @@ TautkanHasil jalankanPairing(AuthState& auth, const ClientConfig& cfg,
                     o.unduhAppMs  = 8000;   /* b213: log uji: 30 dtk per unduhan macet membuat jendela ini hampir 3 menit */
                     o.prekeyCount = opsi.prekeyCount;
                     o.verbose     = opsi.verboseSesi;
+                    o.grupRingkas = opsi.grupRingkas;
+                    o.sinkronApp  = opsi.sinkronApp;
                     /* BUKA pesan di jendela ini (riwayat!) - lihat wa_tautkan.hpp */
                     o.gudangPath  = opsi.gudangPath;
                     o.appStatePath = opsi.appStatePath;

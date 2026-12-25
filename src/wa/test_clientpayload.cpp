@@ -126,6 +126,9 @@ int main()
         ok(findVarint(hsc, 6, call) && call == 0, "supportCallLogHistory = false (ikut terkirim)");
         ok(findVarint(hsc, 15, grp) && grp == 0, "supportGroupHistory = false (ikut terkirim)");
 
+        ClientConfig c14; c14.hariRiwayat = 14;
+        ok(PbReader::findBytes(companionDeviceProps(c14), 5, hsc) && findVarint(hsc, 1, hari) && hari == 14, "hariRiwayat 14 terkirim");
+
         ClientConfig c2; c2.browserName = "Desktop";
         unsigned long long pt2;
         ok(findVarint(companionDeviceProps(c2), 3, pt2) && pt2 == 7, "browser Desktop -> platformType 7");

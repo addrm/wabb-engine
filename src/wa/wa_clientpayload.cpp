@@ -126,12 +126,12 @@ Bytes getClientPayload(const ClientConfig& config)
     return p.data();
 }
 
-/* historySyncConfig di generateRegistrationNode, plus fullSyncDaysLimit = 30
+/* historySyncConfig di generateRegistrationNode, plus fullSyncDaysLimit = hari
  * (b431: riwayat awal 30 hari, sisanya diminta bila perlu) */
-Bytes historySyncConfig()
+Bytes historySyncConfig(unsigned hari)
 {
-    static const unsigned fields[][2] = {
-        { 1, 30 },      /* fullSyncDaysLimit */
+    const unsigned fields[][2] = {
+        { 1, hari },    /* fullSyncDaysLimit */
         { 3, 10240 },   /* storageQuotaMb */
         { 4, 1 },       /* inlineInitialPayloadInE2EeMsg */
         { 6, 0 },       /* supportCallLogHistory */
@@ -205,7 +205,7 @@ bool pakaiVersiKlien(long v)
 ClientConfig::ClientConfig()
     : versionPrimary(2), versionSecondary(3000), versionTertiary(gTertiary),
       os("Mac OS"), browserName("Chrome"), countryCode("US"),
-      pushName(), syncFullHistory(true)
+      pushName(), syncFullHistory(true), hariRiwayat(30)
 {
 }
 
@@ -238,7 +238,7 @@ Bytes companionDeviceProps(const ClientConfig& cfg)
     companion.bytesField (2, appVersion(10, 15, 7));
     companion.varintField(3, (unsigned)getPlatformType(cfg.browserName));
     companion.varintField(4, cfg.syncFullHistory ? 1u : 0u);
-    companion.bytesField (5, historySyncConfig());
+    companion.bytesField (5, historySyncConfig(cfg.hariRiwayat));
     return companion.data();
 }
 
