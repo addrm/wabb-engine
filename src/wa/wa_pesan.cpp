@@ -1451,7 +1451,7 @@ bool pesanSekaliLihat(const Bytes& isiMessage)
 /* FutureProofMessage { message = 1 }: pembungkus yang isinya pesan biasa (WAProto Message) */
 static bool pembungkusMasaDepan(int f)
 {
-    static const int fp[] = { 37, 40, 53, 55, 58, 59, 62, 67, 74, 87, 91, 92, 93, 95, 96, 99, 100, 101, 103, 104, 106 };
+    static const int fp[] = { 37, 40, 53, 55, 58, 59, 62, 67, 74, 87, 91, 92, 93, 95, 96, 99, 100, 101, 103, 104, 106, 134 };   /* 134 = audioStickerMessage */
     for (size_t i = 0; i < sizeof(fp) / sizeof(fp[0]); ++i) if (fp[i] == f) return true;
     return false;
 }

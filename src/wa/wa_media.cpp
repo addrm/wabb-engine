@@ -31,7 +31,7 @@ Bytes intiPesan(const Bytes& isi)
                 PbWriter gambar;gambar.bytesField(97,rich);cur=gambar.data();continue;
             }
         }
-        static const int fp[] = { 37, 40, 53, 55, 58, 59, 62 };
+        static const int fp[] = { 37, 40, 53, 55, 58, 59, 62, 134 };   /* 134 = audioStickerMessage (stiker suara) */
         bool buka = false;
         for (size_t i = 0; i < sizeof(fp) / sizeof(fp[0]); ++i) {
             Bytes w;

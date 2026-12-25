@@ -17,7 +17,7 @@ Bytes inti(const Bytes& isi)
     for (int lapis = 0; lapis < 5; ++lapis) {
         Bytes dalam, dsm;
         if (PbReader::findBytes(cur, 31, dsm) && PbReader::findBytes(dsm, 2, dalam)) { cur = dalam; continue; }
-        static const int fp[] = { 37, 40, 53, 55, 58, 59, 62 };
+        static const int fp[] = { 37, 40, 53, 55, 58, 59, 62, 134 };   /* 134 = audioStickerMessage (stiker suara) */
         bool buka = false;
         for (size_t i = 0; i < sizeof(fp) / sizeof(fp[0]); ++i) {
             Bytes w;
