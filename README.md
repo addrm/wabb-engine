@@ -1,6 +1,6 @@
 # WhatsApp protocol engine for old phones
 
-A small WhatsApp Web (multi-device) client library in C++98. It was written for phones that modern libraries no longer support, and it runs on BlackBerry 10, Android 2.3 and later, and Symbian. The Symbian app is a trial version, so far only tried on a Nokia E6 with Symbian Anna.
+A small WhatsApp Web (multi-device) client library in C++98. It was written for phones that modern libraries no longer support, and it runs on BlackBerry 10, Android 2.3 and later, and Symbian. On Symbian it has so far only been tried on a Nokia E6 with Symbian Anna.
 
 > **Read this first:** this is not an official project and is not affiliated with WhatsApp or Meta. WhatsApp may restrict or ban accounts that use unofficial clients. Use it at your own risk, and test with a spare number.
 
