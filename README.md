@@ -1,6 +1,6 @@
 # WhatsApp protocol engine for old phones
 
-A small WhatsApp Web (multi-device) client library in C++98. It was written for phones that modern libraries no longer support, and it runs on BlackBerry 10 and on Android 2.3 and later.
+A small WhatsApp Web (multi-device) client library in C++98. It was written for phones that modern libraries no longer support, and it runs on BlackBerry 10, Android 2.3 and later, and Symbian. The Symbian app is a trial version, so far only tried on a Nokia E6 with Symbian Anna.
 
 > **Read this first:** this is not an official project and is not affiliated with WhatsApp or Meta. WhatsApp may restrict or ban accounts that use unofficial clients. Use it at your own risk, and test with a spare number.
 
@@ -46,10 +46,11 @@ The tests do not use the network or an account.
 - **Server certificate chain.** The certificate inside the Noise handshake is decrypted but not verified yet (see `wa_noise.cpp`). TLS certificate and host name checks are on.
 - **Root certificates** are built in (`wa_roots.pem`). The first one expires in 2035.
 - **Secrets.** The auth and session files hold private keys. Never commit or share them, and never paste a linking QR string into an online generator.
-- **Language level.** Keep the code C++98: the BlackBerry 10 compiler is GCC 4.8.
+- **Language level.** Keep the code C++98: the BlackBerry 10 compiler is GCC 4.8, and the Symbian one is GCCE 4.4.1.
+- **Symbian.** Longer call relay limits and audio catch-up are switched on by `__SYMBIAN32__` in `wa_sesi.cpp`. The Symbian project files and its mbedTLS configuration belong to the app and are not included.
 
 ## License
 
 GPL-3.0, see `LICENSE`. Parts are derived from other projects, listed in `THIRD_PARTY.md` with their own licenses.
 
-WhatsApp, BlackBerry and Android are trademarks of their respective owners.
+WhatsApp, BlackBerry, Android and Symbian are trademarks of their respective owners.
