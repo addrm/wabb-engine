@@ -204,7 +204,21 @@ int main()
       OK(bacaMedia(pesanMedia(m, url, dp, is, 1LL), &st));
       OK(st.jenis == "sticker" && st.mime == "image/webp" && st.directPath == dp && st.animasi);
       OK(st.mediaKey == m.mediaKey && st.fileEncSha256 == m.fileEncSha256 && st.fileSha256 == m.fileSha256 && st.panjang == m.panjang);
-      OK(st.lebar == 512 && st.tinggi == 300); }
+      OK(st.lebar == 512 && st.tinggi == 300); OK(!st.suara.ada); }
+
+    /* stiker suara: Message 134 { message = 1 { stickerMessage = 26 { ..., audioMessage = 26 } } } */
+    { const Bytes k2(32, 9), e2(32, 8), s2(32, 7);
+      PbWriter a; a.bytesField(2, "audio/ogg; codecs=opus"); a.bytesField(3, s2); a.varintField(4, 4321); a.varintField(5, 3);
+      a.bytesField(7, k2); a.bytesField(8, e2); a.bytesField(9, "/v/suara");
+      PbWriter st; st.bytesField(2, m.fileSha256); st.bytesField(4, m.mediaKey); st.bytesField(5, "image/webp"); st.bytesField(8, dp);
+      st.varintField(13, 1); PbWriter polos = st; st.subField(26, a);
+      PbWriter inti; inti.subField(26, st); PbWriter fp; fp.subField(1, inti); PbWriter luar; luar.subField(134, fp);
+      InfoMedia x; OK(bacaMedia(luar.data(), &x));
+      OK(x.jenis == "sticker" && x.animasi && x.directPath == dp && x.mediaKey == m.mediaKey && x.mime == "image/webp" && x.detik == 0);
+      OK(x.suara.ada && x.suara.directPath == "/v/suara" && x.suara.mediaKey == k2 && x.suara.fileEncSha256 == e2);
+      OK(x.suara.fileSha256 == s2 && x.suara.panjang == 4321 && x.suara.mime == "audio/ogg; codecs=opus");
+      PbWriter rusak; rusak.bytesField(9, "/v/suara"); polos.subField(26, rusak);   /* tanpa kunci: tetap stiker biasa */
+      PbWriter i2; i2.subField(26, polos); OK(bacaMedia(i2.data(), &x) && x.jenis == "sticker" && !x.suara.ada); }
 
     /* mediatype ke setiap <enc> */
     Node s("message"); Node parts("participants"); Node to("to"); Node enc("enc"); enc.setAttr("v", "2"); enc.setAttr("type", "msg");

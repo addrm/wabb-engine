@@ -199,16 +199,25 @@ struct SocketUjiRelay {
     mbedtls_timing_hr_time mulai;
     mbedtls_timing_hr_time* persiapan;
     int alert;
+    unsigned long batas;   /* ms untuk tahap yang sedang berjalan */
 };
 
+/* Nokia E6 (log 0.21.1): jabat tangan DTLS 3,4-3,7 dtk, dan persiapan kedua gagal karena total 6 dtk habis di tahap SCTP. */
+#ifdef __SYMBIAN32__
+static const unsigned long BatasJabatRelayMs=8000,BatasTahapRelayMs=4000,BatasSiapRelayMs=16000;
+static const int BatasKirimPutaran=4;
+#else
+static const unsigned long BatasJabatRelayMs=2000,BatasTahapRelayMs=2000,BatasSiapRelayMs=6000;
+static const int BatasKirimPutaran=2;
+#endif
 static unsigned long sisaUjiRelay(SocketUjiRelay& s) {
     const unsigned long tahap=mbedtls_timing_get_timer(&s.mulai,0);
-    if(tahap>=2000)return 0;
-    unsigned long sisa=2000-tahap;
+    if(tahap>=s.batas)return 0;
+    unsigned long sisa=s.batas-tahap;
     if(s.persiapan){
         const unsigned long total=mbedtls_timing_get_timer(s.persiapan,0);
-        if(total>=6000)return 0;
-        sisa=std::min(sisa,6000-total);
+        if(total>=BatasSiapRelayMs)return 0;
+        sisa=std::min(sisa,BatasSiapRelayMs-total);
     }
     return sisa;
 }
@@ -385,6 +394,9 @@ class KanalRelay {
     Bytes alokasiMedia;
     unsigned long alokasiSaat;
     unsigned alokasiKirim;
+#ifdef __SYMBIAN32__
+    unsigned susul;
+#endif
     std::deque<Bytes> videoKeluar;        // b287: paket RTP video kamera yang belum masuk antrean SCTP
     unsigned videoBuang;                  // b287: paket video dibuang karena relay tertinggal
     unsigned videoSaat;
@@ -419,7 +431,10 @@ public:
     int kode;
     const char* alasan;
     explicit KanalRelay(mbedtls_timing_hr_time* persiapan):media(0),alokasiSaat(0),alokasiKirim(0),videoBuang(0),videoSaat(0),rtcpSaat(0),pliSaat(0),buangLalu(0),rotasiAu(0xff),rotasiUmum(0xff),jumlahPing(0),jumlahPong(0),jumlahBalas(0),mediaSaat(0),mediaHidup(0),jumlahConsent(0),consentGagal(0),siap(false),izinOpus(false),probeMs(0),kode(0),alasan("batas uji") {
-        socket.alert=-1;
+#ifdef __SYMBIAN32__
+        susul=0;
+#endif
+        socket.alert=-1;socket.batas=BatasTahapRelayMs;
         socket.persiapan=persiapan;
         mbedtls_net_init(&socket.net);mbedtls_ssl_init(&ssl);mbedtls_ssl_config_init(&conf);
         mbedtls_entropy_init(&entropy);mbedtls_ctr_drbg_init(&rng);
@@ -471,6 +486,9 @@ public:
         std::printf("      panggilan: video keluar siap=%d frame=%u keyframe=%u rtp=%u gagal=%u sisa=%u\n",   // b287
                     media->pengirimVideo().siap()?1:0,media->pengirimVideo().au,media->pengirimVideo().kunci,media->pengirimVideo().paket,videoBuang,unsigned(videoKeluar.size()));
         std::printf("      panggilan: pacing hening interval=%u ms maxJeda=%u ms windowPuncak=%u sisa=%u\n",media->intervalMs(),media->jedaMaks,antreMedia.puncak,antreMedia.ukuran());
+#ifdef __SYMBIAN32__
+        std::printf("      panggilan: celah suara disusul=%u\n",susul);
+#endif
         std::printf("      panggilan: TX bins30s ulang/rttMaks/jedaMaks/penuh=");
         for(unsigned i=0;i<antreMedia.binTerpakai();++i)std::printf("%u/%u/%u/%u,",antreMedia.binUlang[i],antreMedia.binRtt[i],antreMedia.binJeda[i],antreMedia.binPenuh[i]);
         std::printf(" (ms, sejak RTP pertama)\n");
@@ -509,14 +527,15 @@ public:
         if(!rc){int buf=256*1024;setsockopt(socket.net.fd,SOL_SOCKET,SO_RCVBUF,&buf,sizeof buf);}
     }
     if(!rc){
-        tahap="handshake";
+        tahap="handshake";socket.batas=BatasJabatRelayMs;
         mbedtls_timing_get_timer(&socket.mulai,1);
         mbedtls_ssl_set_timer_cb(&ssl,&timer,mbedtls_timing_set_delay,mbedtls_timing_get_delay);
         mbedtls_ssl_set_bio(&ssl,&socket,kirimUjiRelay,0,terimaUjiRelay);
         do {
             rc=mbedtls_ssl_handshake(&ssl);
         } while((rc==MBEDTLS_ERR_SSL_WANT_READ || rc==MBEDTLS_ERR_SSL_WANT_WRITE) &&
-                mbedtls_timing_get_timer(&socket.mulai,0)<2000);
+                mbedtls_timing_get_timer(&socket.mulai,0)<BatasJabatRelayMs);
+        socket.batas=BatasTahapRelayMs;
     }
     std::printf("      panggilan: uji DTLS kandidat=%u tahap=%s hasil=%s kode=%d alert=%d durasi=%lu ms\n",
                 nomor,tahap,rc?"gagal":"selesai",rc,socket.alert,mbedtls_timing_get_timer(&socket.mulai,0));
@@ -585,12 +604,17 @@ public:
             if(macet){alasan="SACK media tidak dijawab";return false;}
             if(ulang && !kirim(*ulang))return false;
             // Allocate and RTP can coexist; one slow SACK must not stop pacing.
-            for(int k=0;k<2 && antreMedia.tersedia();++k){
+            for(int k=0;k<BatasKirimPutaran && antreMedia.tersedia();++k){
                 const bool refresh=kini-alokasiSaat>=1000;
                 if(!refresh && !(izinOpus && media->waktunya(kini)))break;
                 struct AudioSementara {Bytes b;~AudioSementara(){hapusAudio(b);}} audio;
                 if(!refresh && probe)try {if(!probe->ambilAudioPanggilan(audio.b))hapusAudio(audio.b);}catch(...){hapusAudio(audio.b);}
-                Bytes p=refresh?alokasiMedia:media->paket(kini,audio.b.empty()?0:&audio.b);
+                unsigned long saat=kini;
+#ifdef __SYMBIAN32__
+                // Tanpa suara di antrean tidak ada yang disusul: hening cukup untuk celah sekarang.
+                if(!refresh && !audio.b.empty()){saat=media->celahSusul(kini);if(saat!=kini)++susul;}
+#endif
+                Bytes p=refresh?alokasiMedia:media->paket(saat,audio.b.empty()?0:&audio.b);
                 if(p.empty()){alasan="paket media";return false;}
                 const Bytes tx=kontrol.biner(p);bersihkanRahasiaRelay(p);
                 if(!antreMedia.tambah(tx,unsigned(kini),!refresh)){alasan="antrean media tidak sah";return false;}
@@ -813,8 +837,8 @@ struct KonteksSesi : public Transport {
             mbedtls_timing_hr_time persiapan;
             mbedtls_timing_get_timer(&persiapan,1);
             for(size_t i=0;i<endpoint.size() && i<3;++i){
-                if(mbedtls_timing_get_timer(&persiapan,0)>=6000){
-                    std::printf("      panggilan: batas persiapan relay 6 detik tercapai\n");break;
+                if(mbedtls_timing_get_timer(&persiapan,0)>=BatasSiapRelayMs){
+                    std::printf("      panggilan: batas persiapan relay %lu detik tercapai\n",BatasSiapRelayMs/1000);break;
                 }
                 if(tawaranTolak.terpakai || tawaranTolak.id!=callId ||
                    (long)std::time(0)-(long)tawaranTolak.waktu>35)break;
@@ -917,6 +941,14 @@ struct KonteksSesi : public Transport {
         std::printf("      panggilan keluar: tahap=%s jawab=%d\n",
             kind=="preaccept"?"preaccept":kind=="accept"?"accept":kind=="ringing"?"ringing":"kontrol",panggilanKeluar.jawab?1:0);
         return true;
+    }
+    // Prosesor Symbian (E6): IQ foto profil beruntun membuat pengiriman suara terlambat.
+    bool tundaSaatPanggilan()const{
+#ifdef __SYMBIAN32__
+        return relayAktif!=0;
+#else
+        return false;
+#endif
     }
     void layaniRelay(){
         if(uiTahap=="incoming" || uiTahap=="outgoing" || uiTahap=="ringing" || uiTahap=="connecting" || uiTahap=="active")kabarPanggilan(uiTahap.c_str());
@@ -1113,7 +1145,11 @@ struct KonteksSesi : public Transport {
                         pemilihanRelay.jawabDikirim?1:0,pemilihanRelay.jawabAck?1:0);
                 const std::string idLama=tawaranTolak.id;
                 tawaranTolak.amati(n,p,auth.meJid,auth.meLid,std::time(0));
-                if(tawaranTolak.terpakai || tawaranTolak.id!=idLama)tutupRelay("panggilan berubah/berakhir");
+                {   /* pendengar perlu membedakan "diangkat/ditolak di perangkat lain" dari "tak terjawab" */
+                    const std::string akhir=alasanAkhirPanggilan(n.kids.front());
+                    const bool lain=p.tahap=="accept" || akhir=="accepted_elsewhere" || akhir=="rejected_elsewhere";
+                    if(tawaranTolak.terpakai || tawaranTolak.id!=idLama)tutupRelay(lain?"ditangani perangkat lain":"panggilan berubah/berakhir");
+                }
                 if(!tawaranTolak.terpakai && tawaranTolak.id==p.id && tawaranTolak.id!=idLama)kabarPanggilan("incoming");
                 if(tawaranTolak.terpakai)kredensialRelay.hapus();
                 if(n.kids.front().tag=="offer" && tawaranTolak.id==p.id){
@@ -1129,10 +1165,10 @@ struct KonteksSesi : public Transport {
                         namaRelay[endpointUjiRelay[z]]=PemilihanRelay::namaUntuk(n.kids.front(),endpointUjiRelay[z]);
                     kredensialRelay.baca(n.kids.front(),endpointUjiRelay);
                     const Node* enc=n.kids.front().child("enc");
-                    if(enc && enc->attrOr("type")=="msg") {
+                    if(enc && (enc->attrOr("type")=="msg" || enc->attrOr("type")=="pkmsg")) {
                         Bytes akar;
                         const char* hasil=periksaKunciPanggilanMsg(auth,gudang,n,*enc,&akar);
-                        std::printf("      panggilan: pemeriksaan kunci msg=%s\n",hasil);
+                        std::printf("      panggilan: pemeriksaan kunci %s=%s\n",enc->attrOr("type").c_str(),hasil);
                         KunciAudio tx,rx;
                         const bool kirim=turunkanKunciAudio(akar,auth.meLid,tx);
                         const bool terima=turunkanKunciAudio(akar,n.attrOr("from"),rx);
@@ -2818,7 +2854,7 @@ SesiHasil jalankanSesiLogin(AuthState& auth, const ClientConfig& cfg,
              * thread pengunduh pemanggil, bukan di sini) */
             if (h.ok && sudahKirimProvisi && opsi.sumberKirim && opsi.pendengar) {
                 std::string jidF;
-                if (opsi.sumberKirim->ambilFotoProfil(jidF)) {
+                if (!ctx.tundaSaatPanggilan() && opsi.sumberKirim->ambilFotoProfil(jidF)) {
                     if (v) std::printf("      foto profil: mulai IQ\n");
                     Node bal;
                     std::string url, idF, kode;

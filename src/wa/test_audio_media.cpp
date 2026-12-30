@@ -99,6 +99,16 @@ int main(){
     unsigned produced=0;
     for(unsigned ms=0;ms<18000;ms+=23)if(deadlines.waktunya(ms)){assert(!deadlines.paket(ms).empty());++produced;assert(!deadlines.waktunya(ms));}
     assert(produced==300); // relative last-send+60 would drift to only261 frames
+    // Symbian: putaran tiap 78 ms tetap mengirim semua celah, tanpa timestamp ganda; terlambat >300 ms = lompat ke sekarang.
+    MediaHeningPanggilan late;assert(late.siapkan(root,id,self,peer) && late.aturClock(16) && late.aturHening60(true));
+    PenerimaAudioWarp lateRx;assert(lateRx.mulai(tx,ssrcMediaAudio(id,self)));
+    unsigned sent=0,lastTs=0;
+    for(unsigned ms=0;ms<=7800;ms+=78)for(int k=0;k<4 && late.waktunya(ms);++k){
+        p=late.paket(late.celahSusul(ms));assert(lateRx.buka(p,out));
+        assert(!sent || warp32(&p[4])==lastTs+960);lastTs=warp32(&p[4]);++sent;
+    }
+    assert(sent>=130);   // 131 celah; yang terakhir boleh menunggu putaran berikutnya (jarak minimal 20 ms)
+    assert(late.celahSusul(9000)==9000);
     std::puts("PASS Web send full-control gate; 60ms silence pacing/16k timestamp, delayed-send gap/no burst, profile lock and 20s bound");
     std::puts("PASS codec send gate: known MLOW/unknown cannot send Opus; requested standard waits for accept ACK; native PT120 clock16k locked after first packet");
     // Complete no-inbound startup: our caller has not sent a media packet

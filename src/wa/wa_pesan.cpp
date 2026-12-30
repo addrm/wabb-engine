@@ -1029,14 +1029,28 @@ std::vector<std::string> jidSesiSetara(const Node& stanza, const std::string& da
     return v;
 }
 
+/* Message.call(10).callKey(1), 32 byte. polos selalu dihapus. */
+static const char* ambilKunciPanggilan(Bytes& polos,Bytes* akar)
+{
+    Bytes call,key;
+    const bool valid=PbReader::findBytes(polos,10,call) && PbReader::findBytes(call,1,key) && key.size()==32;
+    if(valid && akar)*akar=key;
+    std::fill(polos.begin(),polos.end(),0);
+    std::fill(call.begin(),call.end(),0);
+    std::fill(key.begin(),key.end(),0);
+    return valid?"kunci-32-valid":"isi-bukan-kunci-32";
+}
+
 const char* periksaKunciPanggilanMsg(const AuthState& auth,GudangSesi& gudang,
                                    const Node& stanza,const Node& enc,Bytes* akar)
 {
     if(akar) { std::fill(akar->begin(),akar->end(),0);akar->clear(); }
-    if(enc.tag!="enc" || enc.attrOr("type")!="msg" || enc.kind!=Node::Binary ||
+    const bool pk=enc.attrOr("type")=="pkmsg";
+    if(enc.tag!="enc" || (!pk && enc.attrOr("type")!="msg") || enc.kind!=Node::Binary ||
        enc.bin.empty() || enc.bin.size()>8192)return "format-enc";
     try {
-        const SignalMsg sm=parseSignalMsg(enc.bin);
+        const Bytes baseKey=pk?parsePreKeyMsg(enc.bin).baseKey:Bytes();
+        const SignalMsg sm=pk?SignalMsg():parseSignalMsg(enc.bin);
         Node alamat("call");alamat.attrs=stanza.attrs;
         const Node* offer=stanza.child("offer");
         if(offer && alamat.attrOr("sender_pn").empty())
@@ -1049,6 +1063,21 @@ const char* periksaKunciPanggilanMsg(const AuthState& auth,GudangSesi& gudang,
                 tambahBentuk(calon,user,server,dev); /* perangkat utama: tanpa :0 dan dengan :0 */
             else if(!creator.empty() && std::find(calon.begin(),calon.end(),creator)==calon.end())calon.push_back(creator);
         }
+        if(pk){
+            /* Penelepon belum pernah menerima balasan dari perangkat ini. Dibuka di gudang SEMENTARA: sesi chat tidak ditulis
+             * dan prekey tidak dibuang, jadi pkmsg berikutnya dengan baseKey yang sama tetap terbuka. */
+            const std::string dari=stanza.attrOr("from");
+            GudangSesi coba;
+            for(size_t i=0;i<calon.size();++i){
+                const SesiSignal* s=gudang.cariSesi(calon[i]);
+                if(!s || s->baseKey!=baseKey)continue;
+                SesiSignal salin=*s;salin.jid=dari;coba.taruhSesi(salin);break;
+            }
+            EncBagian bagian;bagian.type="pkmsg";bagian.data=enc.bin;
+            HasilBuka h=bukaPkmsg(const_cast<AuthState&>(auth),coba,bagian,dari,false);   /* false = auth tidak diubah */
+            if(h.status!=BUKA_OK)return h.status==BUKA_DUPLIKAT?"counter-sudah-terpakai":"pkmsg-gagal";
+            return ambilKunciPanggilan(h.isi,akar);
+        }
         bool adaSesi=false;
         const char* galat="gagal-ratchet";
         for(size_t i=0;i<calon.size();++i){
@@ -1056,7 +1085,7 @@ const char* periksaKunciPanggilanMsg(const AuthState& auth,GudangSesi& gudang,
             if(!sesi)continue;
             adaSesi=true;
             SesiSignal salinan=*sesi;
-            Bytes polos,call,key;
+            Bytes polos;
             StatusBuka status=BUKA_GAGAL;
             std::string alasan;
             if(!bukaSignalMsgDenganSesi(auth,salinan,sm,polos,status,alasan)){
@@ -1065,13 +1094,7 @@ const char* periksaKunciPanggilanMsg(const AuthState& auth,GudangSesi& gudang,
                 else if(alasan.find("MAC tidak cocok")==0)galat="mac-tidak-cocok";
                 continue;
             }
-            const bool valid=PbReader::findBytes(polos,10,call) &&
-                PbReader::findBytes(call,1,key) && key.size()==32;
-            if(valid && akar)*akar=key;
-            std::fill(polos.begin(),polos.end(),0);
-            std::fill(call.begin(),call.end(),0);
-            std::fill(key.begin(),key.end(),0);
-            return valid?"kunci-32-valid":"isi-bukan-kunci-32";
+            return ambilKunciPanggilan(polos,akar);
         }
         return adaSesi?galat:"sesi-tidak-ada";
     }catch(const std::exception&){return "format-tidak-valid";}

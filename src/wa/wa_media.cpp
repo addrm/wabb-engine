@@ -112,7 +112,15 @@ bool bacaMedia(const Bytes& isiMessage, InfoMedia* k)
         }
         if(k->jenis=="sticker") {
             PbReader r(x);int f;PbWire w;Bytes b;unsigned long long v;
-            while(!r.atEnd() && r.next(f,w,b,v))if(f==13 && w==PB_VARINT)k->animasi=v!=0;
+            while(!r.atEnd() && r.next(f,w,b,v)) {
+                if(f==13 && w==PB_VARINT)k->animasi=v!=0;
+                if(f==26 && w==PB_BYTES) {
+                    InfoMedia a;isi(b,AUD,&a);
+                    if(a.directPath.empty() || a.mediaKey.size()!=32)continue;
+                    k->suara.ada=true;k->suara.mime=a.mime;k->suara.directPath=a.directPath;k->suara.mediaKey=a.mediaKey;
+                    k->suara.fileEncSha256=a.fileEncSha256;k->suara.fileSha256=a.fileSha256;k->suara.panjang=a.panjang;
+                }
+            }
         }
         k->ada = true;
         return true;

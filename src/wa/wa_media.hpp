@@ -30,6 +30,14 @@ namespace wa {
  * video/ptv "Video", audio/ptt "Audio", document "Document".
  * ======================================================================
  */
+/* Stiker suara: StickerMessage.audioMessage (26) = AudioMessage biasa, dibuka dengan HKDF "Audio". */
+struct SuaraStiker {
+    bool               ada;
+    std::string        mime, directPath;
+    Bytes              mediaKey, fileEncSha256, fileSha256;
+    unsigned long long panjang;
+    SuaraStiker() : ada(false), panjang(0) {}
+};
 struct InfoMedia {
     bool               ada;
     bool               gif; // VideoMessage.gifPlayback, format unduh tetap Video
@@ -41,6 +49,7 @@ struct InfoMedia {
     Bytes              waveform;   /* b200: AudioMessage.waveform (19) */
     unsigned long long panjang;
     unsigned long      lebar, tinggi, detik;
+    SuaraStiker        suara;      /* hanya jenis sticker */
     InfoMedia() : ada(false), gif(false), animasi(false), panjang(0), lebar(0), tinggi(0), detik(0) {}
 };
 

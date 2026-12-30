@@ -1213,6 +1213,28 @@ static void ujiDuaArah()
     std::string alasan;
     const BundelPrekey bB = bundelDari(B, B.meJid, true);
     cek(periksaBundel(bB, &alasan), "bundel B sah");
+
+    /* --- panggilan dari A yang belum pernah menerima balasan B: kunci panggilan datang sebagai pkmsg --- */
+    {
+        GudangSesi gP,gKosong;std::string t;
+        cek(mulaiSesiAlice(A,gP,bB,&alasan),"A memulai sesi khusus panggilan");
+        PbWriter call,body;call.bytesField(1,Bytes(32,0x42));body.subField(10,call);
+        const Bytes e=enkripsiPesan(A,gP,B.meJid,body.data(),&t);
+        cekSama(t,"pkmsg","tawaran panggilan pertama berupa pkmsg");
+        Node tawar=stanzaPesan(A.meJid,"",t,e);const Node* enc=tawar.child("enc");
+        const std::string awal=gKosong.serialize();Bytes akar;
+        cek(enc && std::string(periksaKunciPanggilanMsg(B,gKosong,tawar,*enc,&akar))=="kunci-32-valid" && akar==Bytes(32,0x42),
+            "kunci panggilan pkmsg terbuka tanpa sesi lama");
+        cek(gKosong.serialize()==awal,"kunci pkmsg tidak menulis sesi ke gudang");
+        if(enc){Node rusak=*enc;rusak.bin[rusak.bin.size()-1]^=1;
+            cek(std::string(periksaKunciPanggilanMsg(B,gKosong,tawar,rusak,&akar))!="kunci-32-valid" && akar.empty(),"pkmsg rusak tidak mengeluarkan kunci");}
+        const Bytes e2=enkripsiPesan(A,gP,B.meJid,body.data(),&t);
+        Node kedua=stanzaPesan(A.meJid,"",t,e2);
+        cek(bukaStanza(B,gKosong,tawar,false).size()==1 && t=="pkmsg","pesan pkmsg biasa mendirikan sesi B");
+        const std::string berdiri=gKosong.serialize();
+        cek(std::string(periksaKunciPanggilanMsg(B,gKosong,kedua,*kedua.child("enc"),&akar))=="kunci-32-valid" && akar==Bytes(32,0x42) &&
+            gKosong.serialize()==berdiri,"pkmsg ulangan memakai salinan sesi yang sudah ada");
+    }
     cek(mulaiSesiAlice(A, gA, bB, &alasan), "A memulai sesi ke B");
     if (!alasan.empty()) std::printf("      alasan: %s\n", alasan.c_str());
     cek(gA.jmlSesi() == 1, "sesi A tersimpan");

@@ -308,7 +308,7 @@ std::vector<std::string> jidSesiSetara(const Node& stanza, const std::string& da
 std::vector<HasilBuka> bukaStanza(AuthState& auth, GudangSesi& gudang,
                                   const Node& stanza, bool buangPrekey);
 
-// Diagnosis call-key msg. Hanya salinan sesi yang didekripsi dan hasil
+// Kunci panggilan dari <enc> msg atau pkmsg. Hanya salinan sesi yang didekripsi dan hasil
 // berupa kode tetap, sehingga ratchet dan kunci tidak diterbitkan.
 const char* periksaKunciPanggilanMsg(const AuthState& auth,GudangSesi& gudang,
                                    const Node& stanza,const Node& enc, Bytes* akar=0);

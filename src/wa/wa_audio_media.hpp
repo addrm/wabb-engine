@@ -160,6 +160,9 @@ public:
     }
     bool waktunya(unsigned long ms)const{return ssrc && tx.siap() && ms<BatasPanggilan::MediaMs &&
         (!pernah || (hening60?(ms/60>terakhir/60 && ms-terakhir>=20):ms-terakhir>=intervalMs()));}
+    // Celah 60 ms yang terlewat karena putaran sesi terlambat: disusul berurutan (timestamp celahnya sendiri) selama masih segar.
+    unsigned long celahSusul(unsigned long ms)const{
+        return pernah && hening60 && ms/60>terakhir/60+1 && ms-terakhir<=300?terakhir+60:ms;}
     Bytes paket(unsigned long ms,const Bytes* suara=0){
         if(!waktunya(ms))return Bytes();
         // Standard 20ms Opus silence, verified with libopus at 16kHz/mono.
