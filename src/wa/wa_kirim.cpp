@@ -573,8 +573,11 @@ HasilKirim kirimPesan(AuthState& auth, GudangSesi& gudang,
      *
      * JID kita sendiri IKUT ditanyakan, bukan hanya penerima: tanpa daftar
      * perangkat kita sendiri, pesan tidak akan muncul di ponsel kita. */
+    /* Tujuan @lid: perangkat kita juga harus beralamat LID. Server menolak (ack 400) stanza yang
+     * mencampur LID dan nomor. LID akun belum diketahui -> tetap nomor. */
+    const bool keLid = tujuanPolos.find("@lid") != std::string::npos && !auth.meLid.empty();
     std::vector<std::string> tanya;
-    tanya.push_back(keSendiri?tujuanPolos:(bot?lidBot(auth.meLid):jidPolos(auth.meJid)));
+    tanya.push_back(keSendiri?tujuanPolos:(bot?lidBot(auth.meLid):jidPolos(keLid?auth.meLid:auth.meJid)));
     if (!bot && !keSendiri && tujuanPolos != jidPolos(auth.meJid)) tanya.push_back(tujuanPolos);
 
     const std::string idUsync = tag.next();

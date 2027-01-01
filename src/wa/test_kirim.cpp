@@ -1294,6 +1294,35 @@ void ujiChatSendiri()
     }
 }
 
+/* Server menolak (ack 400) satu stanza yang mencampur peserta @lid dan nomor. */
+std::string alamatPeserta(const char* lidKita, const std::string& tujuan)
+{
+    AuthState kami = buatAuth("628111:2@s.whatsapp.net", lidKita);
+    AuthState hp = buatAuth("628111:0@s.whatsapp.net", "6162:0@lid");
+    AuthState teman = buatAuth("628999:0@s.whatsapp.net", "7272:0@lid");
+    TransportTiruan t;
+    t.penerima = &teman; t.kitaLain = &hp; t.jidPenerima = tujuan;
+    t.jidKitaLain = "628111:2@s.whatsapp.net";      /* balasan usync: HP utama + perangkat ini */
+    t.deviceLain.push_back(0);
+    GudangSesi g; IqTag tag;
+    if (!kirimPesan(kami, g, t, tag, tujuan, pesanTeks("x")).ok) return "gagal";
+    std::string hasil;
+    const Node* ps = t.stanzaTerkirim[0].child("participants");
+    for (size_t i = 0; ps && i < ps->kids.size(); ++i) hasil += ps->kids[i].attrOr("jid") + " ";
+    return hasil;
+}
+
+void ujiAlamatLid()
+{
+    std::printf("\n-- alamat peserta menurut tujuan --\n");
+    cekSama(alamatPeserta("6162:2@lid", "7272@lid"), "6162@lid 7272@lid ",
+            "tujuan @lid: perangkat kita ikut @lid, perangkat ini tidak dikirimi");
+    cekSama(alamatPeserta("6162:2@lid", "628999@s.whatsapp.net"),
+            "628111@s.whatsapp.net 628999@s.whatsapp.net ", "tujuan nomor: semua tetap nomor");
+    cekSama(alamatPeserta("", "7272@lid"), "628111@s.whatsapp.net 7272@lid ",
+            "LID akun belum diketahui: tetap memakai nomor");
+}
+
 void ujiBungkusDeviceSent()
 {
     std::printf("\n-- bungkusDeviceSent --\n");
@@ -1565,6 +1594,7 @@ int main()
         ujiAlurLengkap();
         ujiAlurGagal();
         ujiChatSendiri();
+        ujiAlamatLid();
         ujiPeerRiwayat();
         ujiMetaAi();
     } catch (const std::exception& ex) {
