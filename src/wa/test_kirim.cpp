@@ -850,6 +850,7 @@ private:
             char buf[16]; std::sprintf(buf, "%d", dev[i]);
             d.setAttr("id", buf);
             if (dev[i] != 0) d.setAttr("key-index", "1");
+            if (dev[i] == 99) d.setAttr("is_hosted", "true");
             dl.addKid(d);
         }
         Node devs("devices");
@@ -1323,6 +1324,42 @@ void ujiAlamatLid()
             "LID akun belum diketahui: tetap memakai nomor");
 }
 
+/* Perangkat hosted penerima tidak boleh masuk IQ bundel maupun peserta (server menolak 400). */
+void ujiLewatiHosted()
+{
+    std::printf("\n-- perangkat hosted dilewati --\n");
+    AuthState kami = buatAuth("628111:2@s.whatsapp.net", "");
+    AuthState hp = buatAuth("628111:0@s.whatsapp.net", "6162:0@lid");
+    AuthState teman = buatAuth("628999:0@s.whatsapp.net", "7272:0@lid");
+    TransportTiruan t;
+    t.penerima = &teman; t.kitaLain = &hp; t.jidPenerima = "628999@s.whatsapp.net";
+    t.jidKitaLain = "628111:2@s.whatsapp.net";
+    t.deviceLain.push_back(0); t.deviceLain.push_back(99);
+    GudangSesi g; IqTag tag;
+    cek(kirimPesan(kami, g, t, tag, "628999@s.whatsapp.net", pesanTeks("x")).ok, "kirim tetap berhasil");
+    bool diIq = false, diPeserta = false;
+    for (size_t i = 0; i < t.iqTerkirim.size(); ++i) {
+        const Node* k = t.iqTerkirim[i].attrOr("xmlns") == "encrypt" ? t.iqTerkirim[i].child("key") : 0;
+        for (size_t j = 0; k && j < k->kids.size(); ++j) if (k->kids[j].attrOr("jid").find(":99@") != std::string::npos) diIq = true;
+    }
+    const Node* ps = t.stanzaTerkirim.empty() ? 0 : t.stanzaTerkirim[0].child("participants");
+    for (size_t i = 0; ps && i < ps->kids.size(); ++i) if (ps->kids[i].attrOr("jid").find(":99@") != std::string::npos) diPeserta = true;
+    cek(!diIq, "device 99 tidak diminta bundelnya");
+    cek(!diPeserta, "device 99 tidak jadi peserta");
+
+    /* bundel ditolak: galat memuat ringkasan perangkat TANPA nomor */
+    TransportTiruan t2;
+    t2.penerima = &teman; t2.kitaLain = &hp; t2.jidPenerima = "628999@s.whatsapp.net";
+    t2.jidKitaLain = "628111:2@s.whatsapp.net";
+    t2.deviceLain.push_back(0); t2.deviceLain.push_back(99); t2.bundelError = true;
+    GudangSesi g2; IqTag tag2;
+    const std::string e = kirimPesan(kami, g2, t2, tag2, "628999@s.whatsapp.net", pesanTeks("x")).error;
+    std::printf("      galat: %s\n", e.c_str());
+    cek(e.find("dia:0@s.whatsapp.net") != std::string::npos && e.find("kita:0@s.whatsapp.net") != std::string::npos, "galat menyebut perangkat kita dan dia");
+    cek(e.find("hosted dilewati 1") != std::string::npos, "galat menyebut jumlah hosted");
+    cek(e.find("628") == std::string::npos, "galat tanpa nomor");
+}
+
 void ujiBungkusDeviceSent()
 {
     std::printf("\n-- bungkusDeviceSent --\n");
@@ -1595,6 +1632,7 @@ int main()
         ujiAlurGagal();
         ujiChatSendiri();
         ujiAlamatLid();
+        ujiLewatiHosted();
         ujiPeerRiwayat();
         ujiMetaAi();
     } catch (const std::exception& ex) {

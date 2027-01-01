@@ -8,6 +8,7 @@
 #include "wa_provision.hpp"       /* isIqError (IqTag lewat .hpp) */
 
 #include <stdlib.h>
+#include <cstdio>
 
 namespace wa {
 
@@ -609,8 +610,13 @@ HasilKirim kirimPesan(AuthState& auth, GudangSesi& gudang,
      * DAN LID kita: balasan usync boleh memakai salah satu server. Perangkat
      * kita yang SEDANG DIPAKAI sudah dibuang parseUsyncDevices. */
     std::vector<std::string> jidKita, jidLain;
+    int jmlHosted = 0;
     if(bot)jidLain.push_back(tujuanPolos); /* bot itu sendiri adalah perangkat tujuan; tanpa usync */
     for (size_t i = 0; i < perangkat.size(); ++i) {
+        /* Perangkat hosted (is_hosted / id 99) dilewati, sama dengan kirim grup. Catatan: 400 bad-request pada IQ
+         * bundel di Android v123 ternyata BUKAN karena ini (hosted dilewati 0), melainkan jid nomor pada akun yang
+         * sudah memakai LID; aplikasi kini mengirim ke LID penerima bila dikenal. */
+        if (perangkat[i].hosted || perangkat[i].deviceId == 99) { ++jmlHosted; continue; }
         const std::string j = jidPerangkat(perangkat[i]);
         const bool kami = (perangkat[i].user == kamiUser) ||
                           (!lidUser.empty() && perangkat[i].user == lidUser);
@@ -626,6 +632,7 @@ HasilKirim kirimPesan(AuthState& auth, GudangSesi& gudang,
     std::vector<std::string> butuhSesi;
     for (size_t i = 0; i < jidKita.size(); ++i)
         if (jidSesiKirim(gudang, jidKita[i]).empty()) butuhSesi.push_back(jidKita[i]);
+    const size_t jmlKitaButuh = butuhSesi.size();   /* butuhSesi: milik kita dulu, lalu milik mereka */
     for (size_t i = 0; i < jidLain.size(); ++i)
         if (jidSesiKirim(gudang, jidLain[i]).empty()) butuhSesi.push_back(jidLain[i]);
 
@@ -637,7 +644,16 @@ HasilKirim kirimPesan(AuthState& auth, GudangSesi& gudang,
             return h;
         }
         if (isIqError(balasanBundel, idBundel, &ket)) {
-            h.error = "IQ bundel prekey DITOLAK server: " + ket;
+            /* diagnosa tanpa nomor: kita/dia, device, server tiap jid yang diminta + jumlah hosted yang dilewati */
+            std::string daftar;
+            for (size_t i = 0; i < butuhSesi.size(); ++i) {
+                std::string u, sv; int d = 0;
+                if (!jidDecode(butuhSesi[i], &u, &sv, &d)) { daftar += " ?"; continue; }
+                char b[24]; std::sprintf(b, ":%d@", d < 0 ? 0 : d);
+                daftar += std::string(" ") + (i < jmlKitaButuh ? "kita" : "dia") + b + sv;
+            }
+            char n[64]; std::sprintf(n, "; hosted dilewati %d]", jmlHosted);
+            h.error = "IQ bundel prekey DITOLAK server: " + ket + " [diminta" + daftar + n;
             return h;
         }
 
